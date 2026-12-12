@@ -301,6 +301,10 @@ h1 {
   color: #ff8a8a;
 }
 
+.link-btn--accent {
+  color: var(--accent);
+}
+
 /* ── Программа ────────────────────────────────────────────────── */
 .stack {
   display: flex;
@@ -1241,6 +1245,18 @@ dialog[open] {
   gap: 8px;
 }
 
+.field__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.field__row .link-btn {
+  padding: 2px;
+  margin: -2px 0;
+}
+
 .field__label {
   font-size: 11.5px;
   font-weight: 650;
@@ -1314,6 +1330,13 @@ dialog[open] {
 .suggest__item:active {
   background: rgba(200, 255, 61, 0.12);
   color: var(--accent);
+}
+
+.suggest__item--more {
+  color: var(--accent);
+  background: rgba(200, 255, 61, 0.09);
+  border-color: rgba(200, 255, 61, 0.28);
+  font-weight: 650;
 }
 
 .steppers {
@@ -1607,6 +1630,195 @@ dialog[open] {
 
 .result__stats .stat__value {
   font-size: 22px;
+}
+
+/* ── Каталог упражнений ────────────────────────────────────────── */
+.sheet--catalog[open] {
+  height: min(88dvh, 760px);
+  display: flex;
+  flex-direction: column;
+}
+
+.catalog {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding-top: 16px;
+}
+
+.catalog__search {
+  position: relative;
+  margin: 0 20px;
+}
+
+.catalog__search > svg {
+  position: absolute;
+  left: 15px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--muted-2);
+  pointer-events: none;
+}
+
+.catalog__search .input {
+  height: 50px;
+  padding-left: 43px;
+  padding-right: 48px;
+}
+
+.catalog__search .input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.catalog__clear {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--muted);
+}
+
+.catalog__clear[hidden] {
+  display: none;
+}
+
+.catalog__filters {
+  display: flex;
+  gap: 7px;
+  padding: 14px 20px 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.catalog__filters::-webkit-scrollbar {
+  display: none;
+}
+
+.catalog__chip {
+  flex: 0 0 auto;
+  padding: 8px 13px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.catalog__chip.is-active {
+  background: rgba(200, 255, 61, 0.13);
+  border-color: rgba(200, 255, 61, 0.35);
+  color: var(--accent);
+}
+
+.catalog__count {
+  padding: 13px 20px 8px;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+  color: var(--muted-2);
+}
+
+.catalog__list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 12px calc(14px + var(--safe-b));
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+.catalog__group {
+  padding: 12px 8px 5px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted-2);
+}
+
+.catalog__item {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 10px;
+  border-radius: 14px;
+  text-align: left;
+  transition: background 0.12s ease;
+}
+
+.catalog__item:active {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.catalog__icon {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: rgba(200, 255, 61, 0.07);
+  border: 1px solid rgba(200, 255, 61, 0.13);
+  color: var(--accent);
+}
+
+.catalog__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.catalog__name {
+  font-size: 14.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.catalog__meta {
+  font-size: 11.5px;
+  color: var(--muted-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.catalog__plus {
+  flex: 0 0 auto;
+  color: var(--muted-2);
+}
+
+.catalog__empty {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 44px 20px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.catalog__empty b {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 650;
 }
 
 /* ── Таб-бар ──────────────────────────────────────────────────── */

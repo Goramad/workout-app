@@ -1,11 +1,12 @@
 /* Service worker: офлайн-кэш приложения и обновление по сети. */
-const CACHE_NAME = 'workout-pwa-v1';
+const CACHE_NAME = 'workout-pwa-v3';
 
 const APP_SHELL = [
   './',
   './index.html',
   './styles.css',
   './app.js',
+  './exercise-catalog.js',
   './manifest.webmanifest',
   './icons/favicon.svg',
   './icons/icon-192.png',

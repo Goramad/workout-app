@@ -19,17 +19,25 @@ const DEFAULT_PROGRAM = [
   { id: 'ex-row', name: 'Тяга штанги в наклоне', sets: 3, reps: 12, rest: 90 },
 ];
 
-const SUGGESTIONS = [
+const POPULAR_NAMES = [
   'Приседания со штангой',
-  'Жим лёжа',
-  'Становая тяга',
+  'Жим штанги лёжа',
+  'Становая тяга классическая',
   'Подтягивания',
-  'Отжимания',
-  'Жим стоя',
+  'Отжимания от пола',
+  'Жим штанги стоя',
   'Тяга штанги в наклоне',
   'Выпады с гантелями',
   'Планка',
 ];
+
+const CATALOG = Array.isArray(window.EXERCISE_CATALOG)
+  ? window.EXERCISE_CATALOG.filter((item) => item && item.name)
+  : [];
+
+const CATALOG_GROUPS = Array.isArray(window.EXERCISE_GROUPS) && window.EXERCISE_GROUPS.length
+  ? window.EXERCISE_GROUPS
+  : [{ id: 'all', label: 'Все' }];
 
 const REST_PRESETS = [
   { value: 0, label: 'Без отдыха' },
@@ -51,6 +59,7 @@ let lastClockText = '';
 let wakeLock = null;
 let deferredInstallPrompt = null;
 let audioCtx = null;
+let catalogGroup = 'all';
 
 /* ────────────────────────────────────────────────────────────────
    Утилиты
@@ -74,6 +83,14 @@ function escapeHtml(value) {
 
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
+}
+
+function normalizeText(value) {
+  return String(value)
+    .toLowerCase()
+    .replace(/ё/g, 'е')
+    .replace(/[^a-zа-я0-9]+/g, ' ')
+    .trim();
 }
 
 function plural(n, forms) {
@@ -1048,6 +1065,137 @@ function renderAll() {
 }
 
 /* ────────────────────────────────────────────────────────────────
+   Каталог упражнений
+   ──────────────────────────────────────────────────────────────── */
+
+function catalogGroupLabel(id) {
+  return CATALOG_GROUPS.find((group) => group.id === id)?.label || 'Другое';
+}
+
+function catalogTokens() {
+  return normalizeText($('#catalogSearch').value).split(' ').filter(Boolean);
+}
+
+function filteredCatalog() {
+  const tokens = catalogTokens();
+  return CATALOG.filter((item) => {
+    if (catalogGroup !== 'all' && item.group !== catalogGroup) return false;
+    if (!tokens.length) return true;
+    const haystack = normalizeText(`${item.name} ${item.equipment || ''} ${catalogGroupLabel(item.group)}`);
+    return tokens.every((token) => haystack.includes(token));
+  });
+}
+
+function catalogItemHtml(item) {
+  return `
+    <button class="catalog__item" type="button" data-pick="${escapeHtml(item.name)}">
+      <span class="catalog__icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6.5 6.5v11M3.5 8.5v7M17.5 6.5v11M20.5 8.5v7M6.5 12h11"/>
+        </svg>
+      </span>
+      <span class="catalog__text">
+        <span class="catalog__name">${escapeHtml(item.name)}</span>
+        <span class="catalog__meta">${escapeHtml(item.equipment || 'Без инвентаря')} · ${escapeHtml(catalogGroupLabel(item.group))}</span>
+      </span>
+      <svg class="catalog__plus" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <path d="M12 5v14M5 12h14"/>
+      </svg>
+    </button>`;
+}
+
+function renderCatalogFilters() {
+  $('#catalogFilters').innerHTML = CATALOG_GROUPS.map(
+    (group) => `<button class="catalog__chip${group.id === catalogGroup ? ' is-active' : ''}" type="button" data-group="${escapeHtml(group.id)}">${escapeHtml(group.label)}</button>`
+  ).join('');
+}
+
+function renderCatalog() {
+  const items = filteredCatalog();
+  const tokens = catalogTokens();
+  const count = $('#catalogCount');
+  const list = $('#catalogList');
+
+  $('#catalogClear').hidden = !$('#catalogSearch').value;
+
+  count.textContent = `${items.length} ${plural(items.length, ['упражнение', 'упражнения', 'упражнений'])}`;
+
+  document.querySelectorAll('#catalogFilters .catalog__chip').forEach((chip) => {
+    chip.classList.toggle('is-active', chip.dataset.group === catalogGroup);
+  });
+
+  if (!items.length) {
+    list.innerHTML = `
+      <div class="catalog__empty">
+        <b>Ничего не нашлось</b>
+        <span>Попробуйте другое слово или выберите другую группу.</span>
+      </div>`;
+    return;
+  }
+
+  if (catalogGroup !== 'all' || tokens.length) {
+    list.innerHTML = items.map(catalogItemHtml).join('');
+    return;
+  }
+
+  list.innerHTML = CATALOG_GROUPS.filter((group) => group.id !== 'all')
+    .map((group) => {
+      const groupItems = items.filter((item) => item.group === group.id);
+      if (!groupItems.length) return '';
+      return `<div class="catalog__group">${escapeHtml(group.label)}</div>${groupItems.map(catalogItemHtml).join('')}`;
+    })
+    .join('');
+}
+
+function openCatalog(initialQuery = '') {
+  const dialog = $('#catalogDialog');
+  $('#catalogSearch').value = initialQuery;
+  catalogGroup = 'all';
+  renderCatalogFilters();
+  renderCatalog();
+  if (!dialog.open) dialog.showModal();
+  $('#catalogList').scrollTop = 0;
+  const search = $('#catalogSearch');
+  if (window.matchMedia('(pointer: fine)').matches) search.focus({ preventScroll: true });
+}
+
+function renderSuggestions(query = '') {
+  const box = $('#nameSuggest');
+  if (!box) return;
+
+  const tokens = normalizeText(query).split(' ').filter(Boolean);
+  let names;
+
+  if (!CATALOG.length) {
+    names = POPULAR_NAMES.slice();
+  } else if (!tokens.length) {
+    names = POPULAR_NAMES.filter((name) => CATALOG.some((item) => item.name === name));
+  } else {
+    names = [];
+    for (const item of CATALOG) {
+      if (names.length >= 8) break;
+      if (names.includes(item.name)) continue;
+      const name = normalizeText(item.name);
+      if (tokens.every((token) => name.includes(token))) names.push(item.name);
+    }
+  }
+
+  const chips = names.map(
+    (name) => `<button class="suggest__item" type="button" data-suggest="${escapeHtml(name)}">${escapeHtml(name)}</button>`
+  );
+  chips.push('<button class="suggest__item suggest__item--more" type="button" data-open-catalog>Все упражнения →</button>');
+  box.innerHTML = chips.join('');
+}
+
+function pickCatalogExercise(name) {
+  const input = $('#exName');
+  input.value = name;
+  input.classList.remove('is-error');
+  $('#catalogDialog').close();
+  renderSuggestions('');
+}
+
+/* ────────────────────────────────────────────────────────────────
    Редактор упражнения
    ──────────────────────────────────────────────────────────────── */
 
@@ -1071,6 +1219,7 @@ function openExerciseDialog(id) {
   $('#deleteExerciseBtn').hidden = !existing;
   $('#exName').value = draft.name;
   $('#exName').classList.remove('is-error');
+  renderSuggestions('');
   syncDraft();
 
   const dialog = $('#exerciseDialog');
@@ -1148,9 +1297,7 @@ function init() {
   }
 
   /* Подсказки названий */
-  $('#nameSuggest').innerHTML = SUGGESTIONS.map(
-    (name) => `<button class="suggest__item" type="button" data-suggest="${escapeHtml(name)}">${escapeHtml(name)}</button>`
-  ).join('');
+  renderSuggestions('');
 
   /* Пресеты отдыха */
   $('#restPresets').innerHTML = REST_PRESETS.map(
@@ -1266,9 +1413,16 @@ $('#exerciseDialog').addEventListener('close', () => {
 
 $('#exName').addEventListener('input', (event) => {
   event.target.classList.remove('is-error');
+  renderSuggestions(event.target.value);
 });
 
 $('#nameSuggest').addEventListener('click', (event) => {
+  const catalogButton = event.target.closest('[data-open-catalog]');
+  if (catalogButton) {
+    openCatalog($('#exName').value.trim());
+    return;
+  }
+
   const suggestion = event.target.closest('[data-suggest]');
   if (!suggestion) return;
   const input = $('#exName');
@@ -1314,6 +1468,42 @@ $('#deleteExerciseBtn').addEventListener('click', async () => {
   draft = null;
   renderAll();
   showToast('Упражнение удалено');
+});
+
+/* Каталог упражнений */
+$('#openCatalogBtn').addEventListener('click', () => openCatalog($('#exName').value.trim()));
+
+$('#catalogDialog').addEventListener('click', (event) => {
+  if (event.target.closest('[data-close="catalogDialog"]')) $('#catalogDialog').close();
+});
+
+$('#catalogSearch').addEventListener('input', renderCatalog);
+
+$('#catalogSearch').addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter') return;
+  event.preventDefault();
+  const first = $('#catalogList .catalog__item');
+  if (first) pickCatalogExercise(first.dataset.pick);
+});
+
+$('#catalogClear').addEventListener('click', () => {
+  const search = $('#catalogSearch');
+  search.value = '';
+  renderCatalog();
+  search.focus({ preventScroll: true });
+});
+
+$('#catalogFilters').addEventListener('click', (event) => {
+  const chip = event.target.closest('[data-group]');
+  if (!chip) return;
+  catalogGroup = chip.dataset.group;
+  renderCatalog();
+  $('#catalogList').scrollTop = 0;
+});
+
+$('#catalogList').addEventListener('click', (event) => {
+  const item = event.target.closest('[data-pick]');
+  if (item) pickCatalogExercise(item.dataset.pick);
 });
 
 /* Настройки */
