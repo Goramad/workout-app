@@ -39,6 +39,82 @@ const CATALOG_GROUPS = Array.isArray(window.EXERCISE_GROUPS) && window.EXERCISE_
   ? window.EXERCISE_GROUPS
   : [{ id: 'all', label: 'Все' }];
 
+/* Описания упражнений из free-exercise-db (общественное достояние). */
+const DETAILS = window.EXERCISE_DETAILS && typeof window.EXERCISE_DETAILS === 'object'
+  ? window.EXERCISE_DETAILS
+  : {};
+const CATALOG_DETAILS = window.CATALOG_DETAILS && typeof window.CATALOG_DETAILS === 'object'
+  ? window.CATALOG_DETAILS
+  : {};
+
+const DETAIL_IMAGE_BASE = 'https://raw.githubusercontent.com/yuhonas/free-exercise-db/main/exercises/';
+const DETAIL_SOURCE_URL = 'https://github.com/yuhonas/free-exercise-db';
+
+const DETAIL_FALLBACK_IMAGES = {
+  Burpees: ['./illustrations/burpee-1.svg', './illustrations/burpee-2.svg'],
+  Jumping_Jacks: ['./illustrations/jumping-jack-1.svg', './illustrations/jumping-jack-2.svg'],
+  Shadow_Boxing: ['./illustrations/shadow-box-1.svg', './illustrations/shadow-box-2.svg'],
+};
+
+const MUSCLE_LABELS = {
+  abdominals: 'Пресс',
+  hamstrings: 'Бицепс бедра',
+  adductors: 'Приводящие мышцы',
+  quadriceps: 'Квадрицепс',
+  biceps: 'Бицепс',
+  shoulders: 'Плечи',
+  chest: 'Грудь',
+  'middle back': 'Середина спины',
+  'lower back': 'Поясница',
+  lats: 'Широчайшие',
+  triceps: 'Трицепс',
+  traps: 'Трапеции',
+  forearms: 'Предплечья',
+  glutes: 'Ягодицы',
+  calves: 'Икры',
+  neck: 'Шея',
+  abductors: 'Отводящие мышцы',
+  'hip flexors': 'Сгибатели бедра',
+};
+
+const EQUIPMENT_LABELS = {
+  barbell: 'Штанга',
+  dumbbell: 'Гантели',
+  machine: 'Тренажёр',
+  cable: 'Блок',
+  'body only': 'Своё тело',
+  kettlebells: 'Гиря',
+  bands: 'Резинка',
+  'medicine ball': 'Медбол',
+  'exercise ball': 'Фитбол',
+  'e-z curl bar': 'EZ-гриф',
+  'foam roll': 'Массажный ролик',
+  other: 'Другое',
+};
+
+const LEVEL_LABELS = {
+  beginner: 'Начальный',
+  intermediate: 'Средний',
+  expert: 'Продвинутый',
+};
+
+const CATEGORY_LABELS = {
+  strength: 'Сила',
+  stretching: 'Растяжка',
+  plyometrics: 'Плиометрика',
+  strongman: 'Стронгмен',
+  powerlifting: 'Пауэрлифтинг',
+  cardio: 'Кардио',
+  'olympic weightlifting': 'Тяжёлая атлетика',
+};
+
+const CATALOG_NAME_BY_DETAIL = new Map();
+const CATALOG_DETAIL_BY_NORMALIZED = new Map();
+Object.entries(CATALOG_DETAILS).forEach(([name, id]) => {
+  if (!CATALOG_NAME_BY_DETAIL.has(id)) CATALOG_NAME_BY_DETAIL.set(id, name);
+  CATALOG_DETAIL_BY_NORMALIZED.set(normalizeText(name), id);
+});
+
 const REST_PRESETS = [
   { value: 0, label: 'Без отдыха' },
   { value: 30, label: '30 с' },
@@ -60,6 +136,12 @@ let wakeLock = null;
 let deferredInstallPrompt = null;
 let audioCtx = null;
 let catalogGroup = 'all';
+let catalogMode = 'editor';
+let detailContext = null;
+let detailRequest = 0;
+let searchRequest = 0;
+let searchResults = [];
+const translationCache = new Map();
 
 /* ────────────────────────────────────────────────────────────────
    Утилиты
@@ -164,6 +246,7 @@ function normalizeExercise(raw) {
     sets: clamp(Math.round(Number(raw.sets) || 3), SETS_MIN, SETS_MAX),
     reps: clamp(Math.round(Number(raw.reps) || 10), REPS_MIN, REPS_MAX),
     rest: clamp(Math.round(Number(raw.rest) || 0), REST_MIN, REST_MAX),
+    ...(typeof raw.detailId === 'string' && DETAILS[raw.detailId] ? { detailId: raw.detailId } : {}),
   };
 }
 
@@ -1088,7 +1171,7 @@ function filteredCatalog() {
 
 function catalogItemHtml(item) {
   return `
-    <button class="catalog__item" type="button" data-pick="${escapeHtml(item.name)}">
+    <button class="catalog__item" type="button" data-detail="${escapeHtml(item.name)}" aria-label="Описание упражнения ${escapeHtml(item.name)}">
       <span class="catalog__icon" aria-hidden="true">
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
           <path d="M6.5 6.5v11M3.5 8.5v7M17.5 6.5v11M20.5 8.5v7M6.5 12h11"/>
@@ -1098,8 +1181,8 @@ function catalogItemHtml(item) {
         <span class="catalog__name">${escapeHtml(item.name)}</span>
         <span class="catalog__meta">${escapeHtml(item.equipment || 'Без инвентаря')} · ${escapeHtml(catalogGroupLabel(item.group))}</span>
       </span>
-      <svg class="catalog__plus" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-        <path d="M12 5v14M5 12h14"/>
+      <svg class="catalog__plus" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="m9 5 7 7-7 7"/>
       </svg>
     </button>`;
 }
@@ -1147,8 +1230,9 @@ function renderCatalog() {
     .join('');
 }
 
-function openCatalog(initialQuery = '') {
+function openCatalog(initialQuery = '', mode = 'editor') {
   const dialog = $('#catalogDialog');
+  catalogMode = mode;
   $('#catalogSearch').value = initialQuery;
   catalogGroup = 'all';
   renderCatalogFilters();
@@ -1196,6 +1280,430 @@ function pickCatalogExercise(name) {
 }
 
 /* ────────────────────────────────────────────────────────────────
+   Описания упражнений и поиск
+   ──────────────────────────────────────────────────────────────── */
+
+function detailsIdForName(name, fallbackId) {
+  const clean = String(name || '').trim();
+  if (CATALOG_DETAILS[clean]) return CATALOG_DETAILS[clean];
+  const normalized = CATALOG_DETAIL_BY_NORMALIZED.get(normalizeText(clean));
+  if (normalized) return normalized;
+  if (fallbackId && DETAILS[fallbackId]) return fallbackId;
+  return null;
+}
+
+function detailNameFor(id) {
+  return CATALOG_NAME_BY_DETAIL.get(id) || (DETAILS[id] && DETAILS[id].n) || 'Упражнение';
+}
+
+function detailImages(id) {
+  if (DETAIL_FALLBACK_IMAGES[id]) return DETAIL_FALLBACK_IMAGES[id];
+  const base = `${DETAIL_IMAGE_BASE}${encodeURIComponent(id)}/`;
+  return [`${base}0.jpg`, `${base}1.jpg`];
+}
+
+function labelFrom(map, value, fallback = '') {
+  if (!value) return fallback;
+  return map[value] || value;
+}
+
+function updateDetailLink() {
+  const button = $('#openDetailBtn');
+  if (!button) return;
+  if (!draft) {
+    button.hidden = true;
+    return;
+  }
+  const id = detailsIdForName($('#exName').value, draft.detailId);
+  button.hidden = !id;
+}
+
+function renderDetail() {
+  const ctx = detailContext;
+  if (!ctx) return;
+  const data = DETAILS[ctx.detailId];
+  if (!data) return;
+
+  $('#detailTitle').textContent = ctx.name;
+  $('#detailEyebrow').textContent = ctx.mode === 'search' ? 'Найдено в интернете' : 'Описание упражнения';
+
+  const muscles = [...new Set([...(data.m || []), ...(data.s || [])])]
+    .map((muscle) => labelFrom(MUSCLE_LABELS, muscle))
+    .filter(Boolean);
+
+  const tags = [];
+  if (data.e) tags.push(labelFrom(EQUIPMENT_LABELS, data.e));
+  if (data.l) tags.push(labelFrom(LEVEL_LABELS, data.l));
+  if (data.c) tags.push(labelFrom(CATEGORY_LABELS, data.c));
+
+  const images = detailImages(ctx.detailId);
+  const steps = (data.i || []).map((step) => String(step).trim()).filter(Boolean);
+
+  $('#detailBody').innerHTML = `
+    <div class="detail-gallery" id="detailGallery">
+      ${images
+        .map(
+          (src, index) => `
+        <figure class="detail-shot">
+          <img src="${escapeHtml(src)}" alt="${escapeHtml(ctx.name)} — изображение ${index + 1}" loading="lazy" decoding="async" referrerpolicy="no-referrer">
+          <figcaption>${index + 1} / ${images.length}</figcaption>
+        </figure>`
+        )
+        .join('')}
+      <div class="detail-shot detail-shot--failed" id="detailGalleryFallback" hidden>
+        <span>Изображение недоступно без интернета</span>
+      </div>
+    </div>
+
+    <div class="detail-content">
+      ${
+        tags.length
+          ? `<div class="detail-tags">${tags.map((tag) => `<span class="detail-tag">${escapeHtml(tag)}</span>`).join('')}</div>`
+          : ''
+      }
+      ${
+        muscles.length
+          ? `<div class="detail-muscles">
+              <span class="field__label">Работают мышцы</span>
+              <p>${escapeHtml(muscles.join(' · '))}</p>
+            </div>`
+          : ''
+      }
+      <section class="detail-section">
+        <h3>Как выполнять</h3>
+        ${
+          steps.length
+            ? `<ol class="detail-steps">${steps.map((step) => `<li>${escapeHtml(step)}</li>`).join('')}</ol>`
+            : '<p class="detail-empty">Пошаговое описание для этого упражнения пока недоступно.</p>'
+        }
+      </section>
+      <p class="detail-source">
+        Описание и фото: <a href="${DETAIL_SOURCE_URL}" target="_blank" rel="noopener noreferrer">free-exercise-db</a>,
+        общественное достояние (Unlicense).${DETAIL_FALLBACK_IMAGES[ctx.detailId] ? ' Схемы выполнения нарисованы для приложения.' : ''}${ctx.translateName ? ' Название переведено автоматически.' : ''}
+      </p>
+    </div>`;
+
+  $('#detailBody').scrollTop = 0;
+  bindDetailImages();
+  renderDetailActions();
+}
+
+function bindDetailImages() {
+  const gallery = $('#detailGallery');
+  if (!gallery) return;
+  const images = [...gallery.querySelectorAll('img')];
+  images.forEach((img) => {
+    const fail = () => {
+      const shot = img.closest('.detail-shot');
+      if (shot) shot.remove();
+      const left = gallery.querySelectorAll('img').length;
+      if (!left) {
+        const fallback = $('#detailGalleryFallback');
+        if (fallback) fallback.hidden = false;
+      }
+    };
+    img.addEventListener('error', fail, { once: true });
+    if (img.complete && img.naturalWidth === 0) fail();
+  });
+}
+
+function renderDetailActions() {
+  const ctx = detailContext;
+  if (!ctx) return;
+
+  const buttons = [];
+  if (ctx.mode === 'search' || (ctx.mode === 'catalog' && catalogMode === 'editor')) {
+    buttons.push(
+      `<button class="btn btn--primary btn--block" type="button" data-detail-action="choose"${ctx.translateName ? ' disabled' : ''}>${
+        ctx.translateName ? 'Переводим название…' : 'Выбрать это упражнение'
+      }</button>`
+    );
+  } else if (ctx.mode === 'catalog' || ctx.mode === 'browse') {
+    buttons.push('<button class="btn btn--primary btn--block" type="button" data-detail-action="add">Добавить в программу</button>');
+  }
+  buttons.push('<button class="btn btn--ghost btn--block" type="button" data-detail-action="close">Закрыть</button>');
+
+  $('#detailActions').innerHTML = buttons.join('');
+}
+
+function openDetailByCatalogName(name) {
+  const id = detailsIdForName(name);
+  if (!id) {
+    pickCatalogExercise(name);
+    return;
+  }
+  openDetail(id, { mode: 'catalog', name });
+}
+
+function openDetail(detailId, options = {}) {
+  const data = DETAILS[detailId];
+  if (!data) {
+    showToast('Описание не найдено');
+    return;
+  }
+
+  detailContext = {
+    detailId,
+    name: options.name || detailNameFor(detailId),
+    mode: options.mode || 'catalog',
+    translateName: Boolean(options.translateName),
+  };
+
+  const token = ++detailRequest;
+  renderDetail();
+
+  const dialog = $('#detailDialog');
+  if (!dialog.open) dialog.showModal();
+
+  if (detailContext.translateName) {
+    translateText(data.n, 'en', 'ru')
+      .then((translated) => {
+        if (token !== detailRequest || !detailContext || detailContext.detailId !== detailId) return;
+        detailContext.name = translated;
+        detailContext.translateName = false;
+        const title = $('#detailTitle');
+        if (title) title.textContent = translated;
+        renderDetailActions();
+      })
+      .catch(() => {
+        if (token !== detailRequest || !detailContext || detailContext.detailId !== detailId) return;
+        detailContext.translateName = false;
+        renderDetailActions();
+      });
+  }
+}
+
+function chooseDetailExercise() {
+  const ctx = detailContext;
+  if (!ctx || !draft || ctx.translateName) return;
+
+  const input = $('#exName');
+  input.value = ctx.name;
+  input.classList.remove('is-error');
+  draft.detailId = ctx.detailId;
+  draft.detailName = ctx.name;
+
+  updateDetailLink();
+  renderSuggestions(ctx.name);
+
+  $('#detailDialog').close();
+  if ($('#catalogDialog').open) $('#catalogDialog').close();
+  if ($('#searchDialog').open) $('#searchDialog').close();
+
+  showToast('Название подставлено');
+  setTimeout(() => input.focus({ preventScroll: true }), 80);
+}
+
+function addDetailExerciseToProgram() {
+  const ctx = detailContext;
+  if (!ctx) return;
+
+  state.program.push({
+    id: uid(),
+    name: ctx.name,
+    sets: 3,
+    reps: 12,
+    rest: 90,
+    detailId: ctx.detailId,
+  });
+  saveState();
+  renderAll();
+
+  $('#detailDialog').close();
+  if ($('#catalogDialog').open) $('#catalogDialog').close();
+  if ($('#exerciseDialog').open) {
+    $('#exerciseDialog').close();
+    draft = null;
+  }
+
+  switchTab('program');
+  showToast('Упражнение добавлено в программу');
+}
+
+async function translateText(text, from = 'ru', to = 'en') {
+  const clean = String(text || '').trim();
+  if (!clean) throw new Error('empty text');
+  const key = `${from}:${to}:${clean}`;
+  if (translationCache.has(key)) return translationCache.get(key);
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 9000);
+  try {
+    const url =
+      'https://translate.googleapis.com/translate_a/single?client=gtx' +
+      `&sl=${encodeURIComponent(from)}&tl=${encodeURIComponent(to)}&dt=t&q=${encodeURIComponent(clean)}`;
+    const response = await fetch(url, { signal: controller.signal, cache: 'no-store' });
+    if (!response.ok) throw new Error(`translate http ${response.status}`);
+    const data = await response.json();
+    const result = (Array.isArray(data && data[0]) ? data[0] : [])
+      .map((part) => (part && part[0]) || '')
+      .join('')
+      .trim();
+    if (!result) throw new Error('empty translation');
+    translationCache.set(key, result);
+    return result;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function searchDetailIndex(query) {
+  const normalizedQuery = normalizeText(query);
+  const stopWords = new Set(['exercise', 'exercises', 'the', 'with', 'and', 'on', 'of', 'a', 'to', 'for']);
+  const tokens = normalizedQuery.split(' ').filter((token) => token.length > 1 && !stopWords.has(token));
+  if (!tokens.length) return [];
+
+  const scored = [];
+  for (const [id, data] of Object.entries(DETAILS)) {
+    const name = normalizeText(data.n);
+    const words = name.split(' ');
+    let score = 0;
+    let matched = 0;
+
+    for (const token of tokens) {
+      const variants = [token];
+      if (token.length > 3 && token.endsWith('s')) variants.push(token.slice(0, -1));
+
+      let tokenScore = 0;
+      for (const variant of variants) {
+        if (words.includes(variant)) tokenScore = Math.max(tokenScore, 6);
+        else if (name.includes(variant)) tokenScore = Math.max(tokenScore, 3);
+        else if (
+          variant.length > 4 &&
+          words.some((word) => word.startsWith(variant.slice(0, Math.max(4, variant.length - 2))))
+        ) {
+          tokenScore = Math.max(tokenScore, 1);
+        }
+      }
+
+      if (tokenScore) {
+        score += tokenScore;
+        matched += 1;
+      }
+    }
+
+    if (!score) continue;
+    if (name === normalizedQuery) score += 24;
+    else if (name.startsWith(normalizedQuery) || normalizedQuery.startsWith(name)) score += 8;
+    score += matched * 2;
+
+    scored.push({ id, score });
+  }
+
+  scored.sort((a, b) => b.score - a.score || a.id.length - b.id.length);
+  return scored.slice(0, 8).map((item) => ({ id: item.id, data: DETAILS[item.id] }));
+}
+
+function renderSearchResults(results, meta) {
+  const status = $('#searchStatus');
+  const list = $('#searchResults');
+
+  if (!results.length) {
+    status.textContent = meta.translated ? `Перевод запроса: «${meta.english}»` : '';
+    list.innerHTML = `
+      <div class="search__empty">
+        <b>${meta.translationFailed ? 'Нет связи с интернетом' : 'Ничего не нашлось'}</b>
+        <span>${
+          meta.translationFailed
+            ? 'Не удалось перевести название. Проверьте соединение или добавьте упражнение вручную — подходы и отдых можно указать в редакторе.'
+            : 'Попробуйте назвать упражнение иначе или добавьте его вручную — подходы и отдых можно указать в редакторе.'
+        }</span>
+      </div>`;
+    return;
+  }
+
+  const countText = `${results.length} ${plural(results.length, ['вариант', 'варианта', 'вариантов'])}`;
+  status.textContent = meta.translated
+    ? `Перевод запроса: «${meta.english}» · ${countText}`
+    : `Найдено: ${countText}`;
+
+  list.innerHTML = results
+    .map(({ id, data }) => {
+      const muscles = [...new Set([...(data.m || []), ...(data.s || [])])]
+        .slice(0, 3)
+        .map((muscle) => labelFrom(MUSCLE_LABELS, muscle))
+        .filter(Boolean);
+      const metaLine = [
+        labelFrom(EQUIPMENT_LABELS, data.e),
+        muscles.join(' · '),
+      ].filter(Boolean).join(' — ');
+      const snippet = (data.i && data.i[0]) || '';
+      return `
+        <button class="search__item" type="button" data-search-pick="${escapeHtml(id)}">
+          <span class="search__body">
+            <span class="search__name">${escapeHtml(data.n)}</span>
+            ${metaLine ? `<span class="search__meta">${escapeHtml(metaLine)}</span>` : ''}
+            ${snippet ? `<span class="search__snippet">${escapeHtml(snippet.length > 110 ? `${snippet.slice(0, 108)}…` : snippet)}</span>` : ''}
+          </span>
+          <svg class="search__chevron" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m9 5 7 7-7 7"/>
+          </svg>
+        </button>`;
+    })
+    .join('');
+}
+
+async function openOnlineSearch() {
+  if (!draft) return;
+
+  const input = $('#exName');
+  const raw = input.value.trim();
+  if (!raw) {
+    input.classList.add('is-error');
+    input.focus();
+    showToast('Сначала введите название упражнения');
+    return;
+  }
+
+  const known = detailsIdForName(raw, draft.detailId);
+  if (known) {
+    openDetail(known, { mode: 'editor', name: raw });
+    return;
+  }
+
+  const dialog = $('#searchDialog');
+  $('#searchStatus').textContent = 'Переводим запрос и ищем в базе…';
+  $('#searchResults').innerHTML = '<div class="search__loading">Подождите несколько секунд</div>';
+  if (!dialog.open) dialog.showModal();
+
+  const token = ++searchRequest;
+  let english = raw;
+  let translated = false;
+  let translationFailed = false;
+
+  if (/[а-яё]/i.test(raw)) {
+    try {
+      const contextInput = /упражнени/i.test(raw) ? raw : `${raw} упражнение`;
+      const result = await translateText(contextInput, 'ru', 'en');
+      if (result) {
+        english = result.replace(/\s+exercises?$/i, '').trim() || result;
+        translated = true;
+      }
+    } catch (error) {
+      translationFailed = true;
+    }
+  }
+
+  if (token !== searchRequest) return;
+
+  const results = searchDetailIndex(english);
+  searchResults = results;
+  renderSearchResults(results, { raw, english, translated, translationFailed });
+}
+
+function pickSearchResult(id) {
+  const data = DETAILS[id];
+  if (!data) return;
+  if ($('#searchDialog').open) $('#searchDialog').close();
+  const knownName = CATALOG_NAME_BY_DETAIL.get(id);
+  openDetail(id, {
+    mode: 'search',
+    name: knownName || data.n,
+    translateName: !knownName,
+  });
+}
+
+/* ────────────────────────────────────────────────────────────────
    Редактор упражнения
    ──────────────────────────────────────────────────────────────── */
 
@@ -1211,7 +1719,7 @@ function syncDraft() {
 function openExerciseDialog(id) {
   const existing = id ? state.program.find((ex) => ex.id === id) : null;
   draft = existing
-    ? { ...existing }
+    ? { ...existing, detailName: existing.name }
     : { id: null, name: '', sets: 3, reps: 12, rest: 90 };
 
   $('#exerciseDialogTitle').textContent = existing ? 'Изменить упражнение' : 'Новое упражнение';
@@ -1220,6 +1728,7 @@ function openExerciseDialog(id) {
   $('#exName').value = draft.name;
   $('#exName').classList.remove('is-error');
   renderSuggestions('');
+  updateDetailLink();
   syncDraft();
 
   const dialog = $('#exerciseDialog');
@@ -1241,6 +1750,7 @@ function saveExercise(event) {
   }
 
   const wasEditing = Boolean(draft.id);
+  const detailId = detailsIdForName(name, draft.detailId);
 
   if (draft.id) {
     const target = state.program.find((ex) => ex.id === draft.id);
@@ -1249,6 +1759,8 @@ function saveExercise(event) {
       target.sets = draft.sets;
       target.reps = draft.reps;
       target.rest = draft.rest;
+      if (detailId) target.detailId = detailId;
+      else delete target.detailId;
     }
   } else {
     state.program.push({
@@ -1257,6 +1769,7 @@ function saveExercise(event) {
       sets: draft.sets,
       reps: draft.reps,
       rest: draft.rest,
+      ...(detailId ? { detailId } : {}),
     });
   }
 
@@ -1413,7 +1926,12 @@ $('#exerciseDialog').addEventListener('close', () => {
 
 $('#exName').addEventListener('input', (event) => {
   event.target.classList.remove('is-error');
+  if (draft?.detailName && event.target.value.trim() !== draft.detailName) {
+    draft.detailId = null;
+    draft.detailName = null;
+  }
   renderSuggestions(event.target.value);
+  updateDetailLink();
 });
 
 $('#nameSuggest').addEventListener('click', (event) => {
@@ -1426,8 +1944,15 @@ $('#nameSuggest').addEventListener('click', (event) => {
   const suggestion = event.target.closest('[data-suggest]');
   if (!suggestion) return;
   const input = $('#exName');
-  input.value = suggestion.dataset.suggest;
+  const value = suggestion.dataset.suggest;
+  input.value = value;
   input.classList.remove('is-error');
+  if (draft) {
+    const id = CATALOG_DETAILS[value];
+    draft.detailId = id || null;
+    draft.detailName = id ? value : null;
+  }
+  updateDetailLink();
   input.focus({ preventScroll: true });
 });
 
@@ -1471,7 +1996,8 @@ $('#deleteExerciseBtn').addEventListener('click', async () => {
 });
 
 /* Каталог упражнений */
-$('#openCatalogBtn').addEventListener('click', () => openCatalog($('#exName').value.trim()));
+$('#openCatalogBtn').addEventListener('click', () => openCatalog($('#exName').value.trim(), 'editor'));
+$('#browseCatalogBtn').addEventListener('click', () => openCatalog('', 'browse'));
 
 $('#catalogDialog').addEventListener('click', (event) => {
   if (event.target.closest('[data-close="catalogDialog"]')) $('#catalogDialog').close();
@@ -1483,7 +2009,7 @@ $('#catalogSearch').addEventListener('keydown', (event) => {
   if (event.key !== 'Enter') return;
   event.preventDefault();
   const first = $('#catalogList .catalog__item');
-  if (first) pickCatalogExercise(first.dataset.pick);
+  if (first) openDetailByCatalogName(first.dataset.detail);
 });
 
 $('#catalogClear').addEventListener('click', () => {
@@ -1502,8 +2028,47 @@ $('#catalogFilters').addEventListener('click', (event) => {
 });
 
 $('#catalogList').addEventListener('click', (event) => {
-  const item = event.target.closest('[data-pick]');
-  if (item) pickCatalogExercise(item.dataset.pick);
+  const item = event.target.closest('[data-detail]');
+  if (item) openDetailByCatalogName(item.dataset.detail);
+});
+
+/* Описание упражнения */
+$('#openDetailBtn').addEventListener('click', () => {
+  if (!draft) return;
+  const id = detailsIdForName($('#exName').value, draft.detailId);
+  if (id) openDetail(id, { mode: 'editor', name: $('#exName').value.trim() || detailNameFor(id) });
+});
+
+$('#findOnlineBtn').addEventListener('click', openOnlineSearch);
+
+$('#detailDialog').addEventListener('click', (event) => {
+  if (event.target.closest('[data-close="detailDialog"]')) {
+    $('#detailDialog').close();
+    return;
+  }
+  const action = event.target.closest('[data-detail-action]');
+  if (!action) return;
+  if (action.dataset.detailAction === 'choose') chooseDetailExercise();
+  else if (action.dataset.detailAction === 'add') addDetailExerciseToProgram();
+  else if (action.dataset.detailAction === 'close') $('#detailDialog').close();
+});
+
+$('#detailDialog').addEventListener('close', () => {
+  detailContext = null;
+});
+
+/* Поиск упражнения в интернете */
+$('#searchDialog').addEventListener('click', (event) => {
+  if (event.target.closest('[data-close="searchDialog"]')) {
+    $('#searchDialog').close();
+    return;
+  }
+  const item = event.target.closest('[data-search-pick]');
+  if (item) pickSearchResult(item.dataset.searchPick);
+});
+
+$('#searchDialog').addEventListener('close', () => {
+  searchRequest += 1;
 });
 
 /* Настройки */

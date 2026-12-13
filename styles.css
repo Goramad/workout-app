@@ -231,6 +231,12 @@ h1 {
   transform: scale(0.975);
 }
 
+.btn:disabled {
+  opacity: 0.6;
+  transform: none;
+  pointer-events: none;
+}
+
 .btn:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -1339,6 +1345,24 @@ dialog[open] {
   font-weight: 650;
 }
 
+.ex-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  margin-top: -7px;
+}
+
+.ex-tools .link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ex-tools .link-btn[hidden] {
+  display: none;
+}
+
 .steppers {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1819,6 +1843,356 @@ dialog[open] {
   color: var(--text);
   font-size: 15px;
   font-weight: 650;
+}
+
+/* ── Описание упражнения ──────────────────────────────────────── */
+#browseCatalogBtn {
+  margin-top: 16px;
+}
+
+#browseCatalogBtn svg {
+  color: var(--muted-2);
+}
+
+.sheet--detail[open] {
+  height: min(90dvh, 820px);
+  display: flex;
+  flex-direction: column;
+}
+
+.detail {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+
+.detail__heading {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.detail__eyebrow {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.sheet__head .detail__heading h2 {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: normal;
+  line-height: 1.15;
+}
+
+.detail__scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 0 8px;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+.detail-gallery {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  padding: 0 20px 4px;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.detail-gallery::-webkit-scrollbar {
+  display: none;
+}
+
+.detail-shot {
+  position: relative;
+  flex: 0 0 100%;
+  margin: 0;
+  scroll-snap-align: center;
+}
+
+.detail-shot img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  object-fit: cover;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: #0c1015;
+}
+
+.detail-shot figcaption {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(8, 11, 14, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+}
+
+.detail-shot--failed {
+  display: grid;
+  place-items: center;
+  min-height: 200px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 16px;
+  background: #0c1015;
+  color: var(--muted-2);
+  font-size: 12.5px;
+  text-align: center;
+  padding: 20px;
+}
+
+.detail-shot--failed[hidden] {
+  display: none;
+}
+
+.detail-content {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 18px 20px 4px;
+}
+
+.detail-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.detail-tag {
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.detail-muscles {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 13px 14px;
+  border-radius: 14px;
+  background: rgba(200, 255, 61, 0.045);
+  border: 1px solid rgba(200, 255, 61, 0.14);
+}
+
+.detail-muscles p {
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.detail-section h3 {
+  margin-bottom: 12px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.detail-steps {
+  list-style: none;
+  counter-reset: detail-step;
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.detail-steps li {
+  counter-increment: detail-step;
+  position: relative;
+  padding-left: 38px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #d4dae0;
+}
+
+.detail-steps li::before {
+  content: counter(detail-step);
+  position: absolute;
+  left: 0;
+  top: -1px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 9px;
+  background: rgba(200, 255, 61, 0.09);
+  border: 1px solid rgba(200, 255, 61, 0.24);
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 750;
+}
+
+.detail-empty {
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.detail-source {
+  padding-top: 2px;
+  color: var(--muted-2);
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.detail-source a {
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.detail__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 20px calc(16px + var(--safe-b));
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  background: #11151a;
+}
+
+/* ── Поиск упражнения ─────────────────────────────────────────── */
+.sheet--search[open] {
+  height: min(84dvh, 720px);
+  display: flex;
+  flex-direction: column;
+}
+
+.search {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+
+.search__inner {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 14px 20px calc(16px + var(--safe-b));
+}
+
+.search__status {
+  min-height: 18px;
+  margin-bottom: 10px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.search__results {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+.search__loading {
+  padding: 36px 10px;
+  text-align: center;
+  color: var(--muted-2);
+  font-size: 13px;
+}
+
+.search__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.055);
+  background: rgba(255, 255, 255, 0.025);
+  text-align: left;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.search__item:active {
+  background: rgba(200, 255, 61, 0.07);
+  border-color: rgba(200, 255, 61, 0.25);
+}
+
+.search__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.search__name {
+  font-size: 14.5px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.search__meta {
+  color: var(--accent);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.search__snippet {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--muted-2);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.search__chevron {
+  flex: 0 0 auto;
+  color: var(--muted-2);
+}
+
+.search__empty {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 40px 12px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.search__empty b {
+  color: var(--text);
+  font-size: 15px;
+}
+
+.search__hint {
+  padding-top: 12px;
+  color: var(--muted-2);
+  font-size: 11px;
+  line-height: 1.5;
 }
 
 /* ── Таб-бар ──────────────────────────────────────────────────── */
