@@ -5,6 +5,7 @@
    ──────────────────────────────────────────────────────────────── */
 
 const STORE_KEY = 'workout-pwa-v1';
+const APP_VERSION = '14';
 const REST_MIN = 0;
 const REST_MAX = 600;
 const SETS_MIN = 1;
@@ -148,6 +149,12 @@ const translationCache = new Map();
    ──────────────────────────────────────────────────────────────── */
 
 const $ = (selector, root = document) => root.querySelector(selector);
+
+function on(selector, type, handler) {
+  const element = $(selector);
+  if (element) element.addEventListener(type, handler);
+  return element;
+}
 
 function uid() {
   return 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
@@ -1194,10 +1201,23 @@ function renderCatalogFilters() {
 }
 
 function renderCatalog() {
-  const items = filteredCatalog();
-  const tokens = catalogTokens();
   const count = $('#catalogCount');
   const list = $('#catalogList');
+
+  if (!CATALOG.length) {
+    if (count) count.textContent = 'Каталог недоступен';
+    if (list) {
+      list.innerHTML = `
+        <div class="catalog__empty">
+          <b>Каталог не загрузился</b>
+          <span>Откройте «Настройки» → «Проверить обновление» и попробуйте снова.</span>
+        </div>`;
+    }
+    return;
+  }
+
+  const items = filteredCatalog();
+  const tokens = catalogTokens();
 
   $('#catalogClear').hidden = !$('#catalogSearch').value;
 
@@ -1232,6 +1252,10 @@ function renderCatalog() {
 
 function openCatalog(initialQuery = '', mode = 'editor') {
   const dialog = $('#catalogDialog');
+  if (!dialog || !$('#catalogList')) {
+    showToast('Обновите приложение: каталог ещё не загружен');
+    return;
+  }
   catalogMode = mode;
   $('#catalogSearch').value = initialQuery;
   catalogGroup = 'all';
@@ -1438,7 +1462,18 @@ function openDetailByCatalogName(name) {
 function openDetail(detailId, options = {}) {
   const data = DETAILS[detailId];
   if (!data) {
-    showToast('Описание не найдено');
+    showToast(
+      Object.keys(DETAILS).length
+        ? 'Описание не найдено'
+        : 'Описания не загрузились: Настройки → Проверить обновление'
+    );
+    return;
+  }
+
+  const dialog = $('#detailDialog');
+  if (!dialog) {
+    if (catalogMode === 'editor') pickCatalogExercise(options.name || detailNameFor(detailId));
+    else showToast('Обновите приложение, чтобы открыть описание');
     return;
   }
 
@@ -1452,7 +1487,6 @@ function openDetail(detailId, options = {}) {
   const token = ++detailRequest;
   renderDetail();
 
-  const dialog = $('#detailDialog');
   if (!dialog.open) dialog.showModal();
 
   if (detailContext.translateName) {
@@ -1662,6 +1696,10 @@ async function openOnlineSearch() {
   }
 
   const dialog = $('#searchDialog');
+  if (!dialog || !$('#searchStatus') || !$('#searchResults')) {
+    showToast('Обновите приложение, чтобы использовать поиск');
+    return;
+  }
   $('#searchStatus').textContent = 'Переводим запрос и ищем в базе…';
   $('#searchResults').innerHTML = '<div class="search__loading">Подождите несколько секунд</div>';
   if (!dialog.open) dialog.showModal();
@@ -1796,6 +1834,9 @@ function openSettings() {
    ──────────────────────────────────────────────────────────────── */
 
 function init() {
+  const versionHint = $('#appVersionHint');
+  if (versionHint) versionHint.textContent = `Данные хранятся только на этом устройстве · версия ${APP_VERSION}`;
+
   const stored = loadState();
   if (stored) {
     state = stored;
@@ -1997,7 +2038,7 @@ $('#deleteExerciseBtn').addEventListener('click', async () => {
 
 /* Каталог упражнений */
 $('#openCatalogBtn').addEventListener('click', () => openCatalog($('#exName').value.trim(), 'editor'));
-$('#browseCatalogBtn').addEventListener('click', () => openCatalog('', 'browse'));
+on('#browseCatalogBtn', 'click', () => openCatalog('', 'browse'));
 
 $('#catalogDialog').addEventListener('click', (event) => {
   if (event.target.closest('[data-close="catalogDialog"]')) $('#catalogDialog').close();
@@ -2033,15 +2074,15 @@ $('#catalogList').addEventListener('click', (event) => {
 });
 
 /* Описание упражнения */
-$('#openDetailBtn').addEventListener('click', () => {
+on('#openDetailBtn', 'click', () => {
   if (!draft) return;
   const id = detailsIdForName($('#exName').value, draft.detailId);
   if (id) openDetail(id, { mode: 'editor', name: $('#exName').value.trim() || detailNameFor(id) });
 });
 
-$('#findOnlineBtn').addEventListener('click', openOnlineSearch);
+on('#findOnlineBtn', 'click', openOnlineSearch);
 
-$('#detailDialog').addEventListener('click', (event) => {
+on('#detailDialog', 'click', (event) => {
   if (event.target.closest('[data-close="detailDialog"]')) {
     $('#detailDialog').close();
     return;
@@ -2053,12 +2094,12 @@ $('#detailDialog').addEventListener('click', (event) => {
   else if (action.dataset.detailAction === 'close') $('#detailDialog').close();
 });
 
-$('#detailDialog').addEventListener('close', () => {
+on('#detailDialog', 'close', () => {
   detailContext = null;
 });
 
 /* Поиск упражнения в интернете */
-$('#searchDialog').addEventListener('click', (event) => {
+on('#searchDialog', 'click', (event) => {
   if (event.target.closest('[data-close="searchDialog"]')) {
     $('#searchDialog').close();
     return;
@@ -2067,7 +2108,7 @@ $('#searchDialog').addEventListener('click', (event) => {
   if (item) pickSearchResult(item.dataset.searchPick);
 });
 
-$('#searchDialog').addEventListener('close', () => {
+on('#searchDialog', 'close', () => {
   searchRequest += 1;
 });
 
@@ -2106,6 +2147,30 @@ $('#clearHistoryBtn').addEventListener('click', async () => {
   renderAll();
   $('#settingsDialog').close();
   showToast('История очищена');
+});
+
+on('#updateAppBtn', 'click', async () => {
+  const button = $('#updateAppBtn');
+  if (!navigator.onLine) {
+    showToast('Нет интернета — обновиться не получится');
+    return;
+  }
+  button.disabled = true;
+  button.textContent = 'Обновляем…';
+  try {
+    const keys = await caches.keys();
+    await Promise.all(
+      keys.filter((key) => key.startsWith('workout-pwa-')).map((key) => caches.delete(key))
+    );
+    if ('serviceWorker' in navigator) {
+      const registrations = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(registrations.map((registration) => registration.unregister()));
+    }
+  } catch (error) {
+    /* перезагрузка всё равно попробует взять свежие файлы из сети */
+  }
+  button.textContent = 'Готово, перезагружаем…';
+  location.reload();
 });
 
 $('#resetAllBtn').addEventListener('click', async () => {

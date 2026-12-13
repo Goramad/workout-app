@@ -1,15 +1,15 @@
 /* Service worker: офлайн-кэш приложения и обновление по сети. */
-const CACHE_NAME = 'workout-pwa-v12';
+const CACHE_NAME = 'workout-pwa-v14';
 const IMAGE_CACHE = 'workout-images-v1';
 const IMAGE_CACHE_LIMIT = 120;
 
 const APP_SHELL = [
   './',
   './index.html',
-  './styles.css',
-  './app.js',
-  './exercise-catalog.js',
-  './exercise-details.js',
+  './styles.css?v=14',
+  './app.js?v=14',
+  './exercise-catalog.js?v=14',
+  './exercise-details.js?v=14',
   './manifest.webmanifest',
   './icons/favicon.svg',
   './icons/icon-192.png',
@@ -82,7 +82,7 @@ self.addEventListener('fetch', (event) => {
 
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: 'no-store' })
         .then((response) => {
           const copy = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy));
